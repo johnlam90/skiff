@@ -5,21 +5,21 @@
 class Skiff < Formula
   desc "Skiff — opinionated mouse-first terminal code editor."
   homepage "https://github.com/johnlam90/skiff"
-  version "0.2.28"
+  version "0.2.29"
   license "MIT"
 
   on_macos do
     if Hardware::CPU.intel?
-      url "https://github.com/johnlam90/skiff/releases/download/v0.2.28/skiff_0.2.28_darwin_amd64.tar.gz"
-      sha256 "6971aad0ced887b226688b6c7a4c239002880b4a90f582973d5e8f59f2cb4a1b"
+      url "https://github.com/johnlam90/skiff/releases/download/v0.2.29/skiff_0.2.29_darwin_amd64.tar.gz"
+      sha256 "a86f3d76c3a5406c244eddd0bb9d782230ac963870501d402dffb7fe1f6fff1f"
 
       define_method(:install) do
         bin.install "skiff"
       end
     end
     if Hardware::CPU.arm?
-      url "https://github.com/johnlam90/skiff/releases/download/v0.2.28/skiff_0.2.28_darwin_arm64.tar.gz"
-      sha256 "318e6e6b11596b1e196e14ece0258184eb9a023e114ef8cf041f3dff7e76a68d"
+      url "https://github.com/johnlam90/skiff/releases/download/v0.2.29/skiff_0.2.29_darwin_arm64.tar.gz"
+      sha256 "949659d43946ea9c4583ce1c11b12c4ac566d01a471081a7f82ec85cfac8b58a"
 
       define_method(:install) do
         bin.install "skiff"
@@ -29,15 +29,15 @@ class Skiff < Formula
 
   on_linux do
     if Hardware::CPU.intel? && Hardware::CPU.is_64_bit?
-      url "https://github.com/johnlam90/skiff/releases/download/v0.2.28/skiff_0.2.28_linux_amd64.tar.gz"
-      sha256 "f2c808497f64a35d3d54fa2821a804261a962fd694f47510f48d3892de3ba8c3"
+      url "https://github.com/johnlam90/skiff/releases/download/v0.2.29/skiff_0.2.29_linux_amd64.tar.gz"
+      sha256 "54ecf1bc3cd910c18b104821b511d6385899d6a80d652f2e7544b9eabc118743"
       define_method(:install) do
         bin.install "skiff"
       end
     end
     if Hardware::CPU.arm? && Hardware::CPU.is_64_bit?
-      url "https://github.com/johnlam90/skiff/releases/download/v0.2.28/skiff_0.2.28_linux_arm64.tar.gz"
-      sha256 "c7febabae0950e67ad8755482946edb14e61a35cb6b9594aaf2a9fc2cdbfe31f"
+      url "https://github.com/johnlam90/skiff/releases/download/v0.2.29/skiff_0.2.29_linux_arm64.tar.gz"
+      sha256 "3f1dab469d366c5b93557e71f019773930ec52b0a05997a162bbab169bcd2a29"
       define_method(:install) do
         bin.install "skiff"
       end
