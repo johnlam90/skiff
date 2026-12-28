@@ -55,7 +55,8 @@ type fakeTerm struct {
 	// its own with the padding stripped, and each marked m=0.
 	kittyRead int
 
-	reqs chan string
+	reqs    chan string
+	pending sync.WaitGroup
 
 	mu      sync.Mutex
 	log     []string // request bodies, in arrival order
@@ -74,6 +75,7 @@ func newFakeTerm(t *testing.T) *fakeTerm {
 		defer close(done)
 		for body := range f.reqs {
 			f.answer(body)
+			f.pending.Done()
 		}
 	}()
 	t.Cleanup(func() {
@@ -93,6 +95,7 @@ func (f *fakeTerm) Write(p []byte) (int, error) {
 		f.mu.Lock()
 		f.log = append(f.log, body)
 		f.mu.Unlock()
+		f.pending.Add(1)
 		f.reqs <- body
 	}
 	return len(p), nil
@@ -105,8 +108,11 @@ func (f *fakeTerm) requests() []string {
 	return append([]string(nil), f.log...)
 }
 
-// closedHandles returns the directory handles the client released.
+// closedHandles returns the directory handles the client released,
+// waiting first for the scripted terminal goroutine to process any
+// trailing fire-and-forget close requests already queued on reqs.
 func (f *fakeTerm) closedHandles() []int {
+	f.pending.Wait()
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	return append([]int(nil), f.closed...)
