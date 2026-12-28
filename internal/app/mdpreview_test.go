@@ -902,3 +902,40 @@ func TestPreviewMarkdown_MenuCopyTakesTheRenderedSelection(t *testing.T) {
 		t.Fatalf("clipboard = %q, want the rendered line %q", a.clipBuf, st.lines[line])
 	}
 }
+
+// TestDrawPreviewMarkdown_RendersMermaidDiagram pins the end-to-end
+// preview path for a markdown file containing a ```mermaid flowchart:
+// toggling Preview Markdown draws Unicode boxes and arrows onto the
+// screen instead of raw `flowchart TD` source, and Esc f finds text
+// inside the rendered diagram nodes.
+func TestDrawPreviewMarkdown_RendersMermaidDiagram(t *testing.T) {
+	a := newTestApp(t, t.TempDir())
+	resizeTestApp(t, a, 120, 40)
+	src := "## Pipeline\n\n```mermaid\nflowchart TD\n    T1[\"Watch Timer<br/>(every 3h)\"] --> S[\"watch.py\"]\n    S -->|alert| G1{\"Human Gate 1:<br/>Approve Fix?\"}\n```\n"
+	tab := seedMarkdownTab(t, a, "arch.md", src)
+	a.menuTogglePreviewMarkdown()
+	a.draw()
+	scr := a.screen.(tcell.SimulationScreen)
+	scr.Show()
+
+	var screenRows []string
+	for y := 0; y < a.height; y++ {
+		screenRows = append(screenRows, screenLine(scr, y))
+	}
+	joined := strings.Join(screenRows, "\n")
+	if strings.Contains(joined, "flowchart TD") {
+		t.Fatalf("raw mermaid source painted on screen:\n%s", joined)
+	}
+	for _, want := range []string{"Watch Timer", "watch.py", "Human Gate 1:", "◇", "▼"} {
+		if !strings.Contains(joined, want) {
+			t.Fatalf("rendered mermaid diagram missing %q on screen:\n%s", want, joined)
+		}
+	}
+
+	// Esc f searches the rendered diagram labels.
+	typeFind(a, "Human Gate")
+	st := a.mdPreview[tab]
+	if len(st.findMatches) != 1 {
+		t.Fatalf("expected 1 find match inside rendered diagram, got %d", len(st.findMatches))
+	}
+}

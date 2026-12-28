@@ -33,6 +33,7 @@ import (
 	gmtext "github.com/yuin/goldmark/text"
 
 	"github.com/johnlam90/skiff/internal/editor"
+	"github.com/johnlam90/skiff/internal/mermaid"
 	"github.com/johnlam90/skiff/internal/theme"
 	"github.com/rivo/uniseg"
 )
@@ -294,19 +295,74 @@ func (r *renderer) inlines(n ast.Node, st tcell.Style) {
 	}
 }
 
-// codeBlock highlights a fenced block through the editor's own Chroma
-// path — a synthetic filename carries the fence's language, so the
-// token→theme mapping is byte-identical to the editor's — and emits
-// the lines on the LineHL surface the editor also uses for "this is a
-// distinct region".
+// codeBlock renders a fenced code block. Mermaid fences (`mermaid` /
+// `mmd`) are laid out natively into Unicode box-drawing diagrams inside
+// the block budget, falling back to a Chroma-highlighted code block for
+// unsupported diagram types or unparseable input. All other fences run
+// through the editor's Chroma path on the LineHL surface so token→theme
+// colours match the editor byte-for-byte.
 func (r *renderer) codeBlock(b *ast.FencedCodeBlock) {
 	lines := rawLines(r.src, b)
 	lang := string(b.Language(r.src))
+	if strings.EqualFold(lang, "mermaid") || strings.EqualFold(lang, "mmd") {
+		if grid, ok := mermaid.Render(strings.Join(lines, "\n"), r.blockWidth()); ok {
+			r.diagram(grid)
+			return
+		}
+	}
 	var grid [][]tcell.Style
 	if lang != "" {
 		grid = editor.Highlight("f."+lang, strings.Join(lines, "\n"), r.th)
 	}
 	r.codeLines(lines, grid)
+}
+
+// diagram emits a rendered Mermaid grid row by row through emitRow so
+// diagrams inside blockquotes or list items preserve their gutter/hang,
+// mapping each semantic Kind onto the active theme's palette.
+func (r *renderer) diagram(g mermaid.Grid) {
+	r.flushBlock()
+	for _, row := range g.Rows {
+		if len(row.Runes) == 0 {
+			r.emitRow(nil, nil)
+			continue
+		}
+		sts := make([]tcell.Style, len(row.Runes))
+		for i, k := range row.Kinds {
+			sts[i] = r.diagramStyle(k)
+		}
+		r.emitRow(row.Runes, sts)
+	}
+}
+
+// diagramStyle maps one semantic Mermaid cell kind onto a theme-native
+// tcell.Style on the document ground.
+func (r *renderer) diagramStyle(k mermaid.Kind) tcell.Style {
+	bg := tcell.StyleDefault.Background(r.th.BG)
+	switch k {
+	case mermaid.KindBoxBorder:
+		return bg.Foreground(r.th.Accent)
+	case mermaid.KindDecisionBorder:
+		return bg.Foreground(r.th.AccentSoft).Bold(true)
+	case mermaid.KindNodeText:
+		return bg.Foreground(r.th.Text)
+	case mermaid.KindEdge:
+		return bg.Foreground(r.th.Muted)
+	case mermaid.KindArrow:
+		return bg.Foreground(r.th.Accent).Bold(true)
+	case mermaid.KindEdgeLabel:
+		return bg.Foreground(r.th.Muted).Italic(true)
+	case mermaid.KindSubgraphBorder:
+		return bg.Foreground(r.th.Subtle)
+	case mermaid.KindSubgraphTitle:
+		return bg.Foreground(r.th.Muted).Bold(true)
+	case mermaid.KindNoteBorder:
+		return bg.Foreground(r.th.AccentSoft)
+	case mermaid.KindNoteText:
+		return bg.Foreground(r.th.Text).Italic(true)
+	default:
+		return r.base()
+	}
 }
 
 // codeRail is the one-cell left edge every code row starts with — the

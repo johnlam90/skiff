@@ -605,3 +605,73 @@ func TestRender_TableEllipsisUsesTheThemesMutedColour(t *testing.T) {
 		t.Fatalf("ellipsis foreground = %v, want the theme's Muted %v", fg, th.Muted)
 	}
 }
+
+// TestRender_MermaidFlowchartRendersBoxesAndStyles pins native Mermaid
+// rendering in markdown preview: a ```mermaid flowchart renders as
+// theme-styled Unicode boxes and arrows instead of a raw code block,
+// uses the wide block budget, and keeps rune/style slices parallel.
+func TestRender_MermaidFlowchartRendersBoxesAndStyles(t *testing.T) {
+	th := theme.Default()
+	src := "### Pipeline\n\n```mermaid\nflowchart TD\n    A[\"Ingest<br/>Timer\"] -->|trigger| G{\"Approve?\"}\n    G -->|yes| B[\"Deploy\"]\n```\n"
+	lines, styles := RenderWide([]byte(src), 60, 100, th)
+
+	if findLine(lines, "flowchart TD") >= 0 {
+		t.Fatalf("raw mermaid header leaked into preview: %q", lines)
+	}
+	if findLine(lines, string(codeRail)) >= 0 {
+		t.Fatalf("rendered mermaid diagram should not carry a code rail: %q", lines)
+	}
+	for i, l := range lines {
+		if w := textdraw.Width(l); w > 100 {
+			t.Fatalf("line %d (%q) is %d cells, over wide budget 100", i, l, w)
+		}
+		if len(styles[i]) != len([]rune(l)) {
+			t.Fatalf("line %d: %d styles for %d runes", i, len(styles[i]), len([]rune(l)))
+		}
+	}
+	// Box borders paint in Accent, decision border in AccentSoft, and
+	// labels stay readable in Text.
+	boxRow := findLine(lines, "┌")
+	if boxRow < 0 {
+		t.Fatalf("no rendered box border in %q", lines)
+	}
+	col := len([]rune(lines[boxRow][:strings.Index(lines[boxRow], "┌")]))
+	if fg, _, _ := styles[boxRow][col].Decompose(); fg != th.Accent {
+		t.Fatalf("box border fg = %v, want Accent", fg)
+	}
+	decRow := findLine(lines, "◇")
+	if decRow < 0 {
+		t.Fatalf("no decision diamond badge in %q", lines)
+	}
+	dcol := len([]rune(lines[decRow][:strings.Index(lines[decRow], "◇")]))
+	if fg, _, _ := styles[decRow][dcol].Decompose(); fg != th.AccentSoft {
+		t.Fatalf("decision border fg = %v, want AccentSoft", fg)
+	}
+	if findLine(lines, "Ingest") < 0 || findLine(lines, "Approve?") < 0 || findLine(lines, "Deploy") < 0 {
+		t.Fatalf("diagram node labels missing: %q", lines)
+	}
+}
+
+// TestRender_MermaidInsideQuoteAndFallback pins both nesting and
+// graceful fallback: a mermaid diagram inside a blockquote keeps the │
+// gutter on every row, while an unsupported diagram type falls back to
+// a normal fenced code block so no content is lost.
+func TestRender_MermaidInsideQuoteAndFallback(t *testing.T) {
+	th := theme.Default()
+	quoted := "> ```mermaid\n> flowchart TD\n>   A[One] --> B[Two]\n> ```\n"
+	lines, _ := Render([]byte(quoted), 50, th)
+	if findLine(lines, "One") < 0 || findLine(lines, "Two") < 0 {
+		t.Fatalf("quoted mermaid diagram missing nodes: %q", lines)
+	}
+	for _, l := range lines {
+		if !strings.HasPrefix(l, "│ ") {
+			t.Fatalf("quoted mermaid row %q lost the quote gutter", l)
+		}
+	}
+
+	unsupported := "```mermaid\npie title Pets\n  \"Dogs\" : 386\n```\n"
+	fb, _ := Render([]byte(unsupported), 60, th)
+	if i := findLine(fb, "pie title Pets"); i < 0 || !strings.HasPrefix(fb[i], string(codeRail)) {
+		t.Fatalf("unsupported mermaid block should fall back to code block, got %q", fb)
+	}
+}
